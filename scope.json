@@ -1,0 +1,5 @@
+{
+  "resources": {
+    "home": { "type": "sqlite" }
+  }
+}

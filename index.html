@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Terminal</title>
+  <link rel="stylesheet" href="/vendor/theme.css">
+  <link rel="stylesheet" href="/vendor/xterm.css">
+  <style>
+    html, body { margin: 0; }
+    body.bx {
+      display: flex; flex-direction: column;
+      background: var(--bx-panel);
+      font-family: var(--bx-font);
+      color: var(--bx-text);
+      overflow: hidden;
+    }
+    header {
+      display: flex; align-items: center; gap: 8px;
+      padding: 6px 12px;
+      border-bottom: 1px solid var(--bx-border);
+      background: var(--bx-panel-2);
+    }
+    header .label { font-size: 11px; color: var(--bx-muted); text-transform: uppercase; letter-spacing: .06em; }
+    header .title { font-size: 13px; font-weight: 600; }
+    #status { margin-left: auto; font-size: 11px; color: var(--bx-muted); }
+    #term {
+      height: 460px;
+      background: #1b1e24;
+      padding: 6px 8px;
+      overflow: hidden;
+    }
+    #term .xterm { height: 100%; }
+  </style>
+</head>
+<body class="bx">
+  <header>
+    <span class="label">tile term</span>
+    <span class="title" id="title">apps/test-tile</span>
+    <span id="status" title="Bind the net interface in the admin Interfaces tab for network egress">connecting…</span>
+  </header>
+  <div id="term"></div>
+
+  <script type="module">
+    const enc = new TextEncoder();
+
+    function loadScript(src) {
+      return new Promise((res, rej) => {
+        const id = 'bx-' + src.replace(/\W/g, '');
+        if (document.getElementById(id)) return res();
+        const s = document.createElement('script');
+        s.id = id; s.src = src;
+        s.onload = () => res();
+        s.onerror = () => rej(new Error('failed to load ' + src));
+        document.head.appendChild(s);
+      });
+    }
+
+    function setStatus(text, color) {
+      const el = document.getElementById('status');
+      el.textContent = text;
+      el.style.color = color;
+    }
+
+    async function init() {
+      document.getElementById('title').textContent = buxon.self;
+      await Promise.all([
+        loadScript('/vendor/xterm.js'),
+        loadScript('/vendor/addon-fit.js'),
+      ]);
+
+      const host = document.getElementById('term');
+      const term = new window.Terminal({
+        fontSize: 13,
+        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+        theme: { background: '#1b1e24', foreground: '#e6e6e6', cursor: '#e6e6e6' },
+        scrollback: 4000,
+        cursorBlink: true,
+        allowProposedApi: true,
+      });
+      const fit = new window.FitAddon.FitAddon();
+      term.loadAddon(fit);
+      term.open(host);
+      try { fit.fit(); } catch {}
+
+      const ro = new ResizeObserver(() => { try { fit.fit(); } catch {} });
+      ro.observe(host);
+
+      // ctrl+scroll = font size
+      host.addEventListener('wheel', (e) => {
+        if (!e.ctrlKey) return;
+        e.preventDefault();
+        const cur = term.options.fontSize;
+        const next = Math.max(7, Math.min(28, cur + (e.deltaY < 0 ? 1 : -1)));
+        if (next !== cur) { term.options.fontSize = next; try { fit.fit(); } catch {} }
+      }, { passive: false });
+
+      let ws = null;
+      let ended = false;
+      let retries = 0;
+
+      function connect() {
+        const path = `/api/${buxon.self}/ws`;
+        ws = buxon.ws(path);
+        ws.binaryType = 'arraybuffer';
+
+        ws.onopen = () => {
+          retries = 0;
+          setStatus('connected', 'var(--bx-green)');
+          const { cols, rows } = term;
+          ws.send(JSON.stringify({ op: 'resize', cols, rows }));
+          term.focus();
+        };
+
+        ws.onmessage = (m) => {
+          if (typeof m.data === 'string') {
+            let ctl; try { ctl = JSON.parse(m.data); } catch { return; }
+            if (ctl.op === 'exit') {
+              ended = true;
+              setStatus('ended', 'var(--bx-muted)');
+              term.write('\r\n\x1b[90m[session ended]\x1b[0m\r\n');
+            } else if (ctl.op === 'error') {
+              term.write(`\r\n\x1b[31m[error: ${ctl.message || 'unknown'}]\x1b[0m\r\n`);
+              setStatus('error', 'var(--bx-red)');
+            }
+            return;
+          }
+          term.write(new Uint8Array(m.data));
+        };
+
+        ws.onclose = () => {
+          if (ended) return;
+          setStatus('reconnecting…', 'var(--bx-amber)');
+          if (retries < 8) {
+            const wait = Math.min(500 * 2 ** retries++, 10000);
+            term.write(`\r\n\x1b[90m[reconnecting…]\x1b[0m\r\n`);
+            setTimeout(connect, wait);
+          } else {
+            setStatus('disconnected', 'var(--bx-red)');
+            term.write('\r\n\x1b[31m[disconnected]\x1b[0m\r\n');
+          }
+        };
+
+        ws.onerror = () => setStatus('error', 'var(--bx-red)');
+      }
+
+      term.onData((d) => {
+        if (ws && ws.readyState === WebSocket.OPEN) ws.send(enc.encode(d));
+      });
+      term.onResize(({ cols, rows }) => {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ op: 'resize', cols, rows }));
+        }
+      });
+
+      connect();
+    }
+
+    init().catch((e) => {
+      setStatus('init failed', 'var(--bx-red)');
+      document.getElementById('term').textContent = 'init failed: ' + e;
+    });
+  </script>
+</body>
+</html>
