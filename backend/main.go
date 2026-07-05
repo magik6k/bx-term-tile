@@ -1,4 +1,4 @@
-// Package main is the test-tile backend: a pty-backed terminal reachable
+// Package main is the bx-term-tile backend: a pty-backed terminal reachable
 // over WebSocket at GET /ws. Each connection spawns its own shell inside
 // this component's sandbox.
 package main
@@ -13,23 +13,23 @@ import (
 	"path/filepath"
 	"syscall"
 
-	buxon "github.com/magik6k/buxon/sdk"
+	xbin "github.com/magik6k/xbin/sdk"
 )
 
 func main() {
-	log.SetPrefix("test-tile: ")
+	log.SetPrefix("bx-term-tile: ")
 	log.Println("terminal backend starting")
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /", info)
 	mux.HandleFunc("GET /ws", handleWS)
 
-	buxon.Serve(mux)
+	xbin.Serve(mux)
 }
 
 func info(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	fmt.Fprintf(w, `{"component":%q,"service":"pty-terminal","ws":"/ws"}`+"\n", buxon.Self())
+	fmt.Fprintf(w, `{"component":%q,"service":"pty-terminal","ws":"/ws"}`+"\n", xbin.Self())
 }
 
 func handleWS(w http.ResponseWriter, r *http.Request) {
@@ -63,7 +63,7 @@ func runSession(c *wsConn) {
 	// The shell's HOME is the persistent rw directory backing the "home"
 	// sqlite resource (its file path's parent). Falls back to /tmp.
 	home := "/tmp"
-	if resPath := os.Getenv("BUXON_RES_HOME"); resPath != "" {
+	if resPath := os.Getenv("XBIN_RES_HOME"); resPath != "" {
 		if dir := filepath.Dir(resPath); dir != "" {
 			if _, err := os.Stat(dir); err == nil {
 				home = dir

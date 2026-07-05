@@ -35,7 +35,7 @@
 <body class="bx">
   <header>
     <span class="label">tile term</span>
-    <span class="title" id="title">apps/test-tile</span>
+    <span class="title" id="title">apps/bx-term-tile</span>
     <span id="status" title="Bind the net interface in the admin Interfaces tab for network egress">connecting…</span>
   </header>
   <div id="term"></div>
@@ -62,7 +62,7 @@
     }
 
     async function init() {
-      document.getElementById('title').textContent = buxon.self;
+      document.getElementById('title').textContent = xbin.self;
       await Promise.all([
         loadScript('/vendor/xterm.js'),
         loadScript('/vendor/addon-fit.js'),
@@ -99,8 +99,8 @@
       let retries = 0;
 
       function connect() {
-        const path = `/api/${buxon.self}/ws`;
-        ws = buxon.ws(path);
+        const path = `/api/${xbin.self}/ws`;
+        ws = xbin.ws(path);
         ws.binaryType = 'arraybuffer';
 
         ws.onopen = () => {

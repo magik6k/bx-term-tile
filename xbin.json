@@ -3,11 +3,11 @@
   "entry": "./backend",
   // Persistent, writable HOME for the shell (survives backend restarts).
   "uses": [
-    { "target": "res:apps/test-tile/home", "role": "writer" }
+    { "target": "res:apps/bx-term-tile/home", "role": "writer" }
   ],
   // Outbound network for the shell. Unbound (default) = sandboxed, no IP
   // egress; the owner binds "internet"/"host" via the admin Interfaces tab
-  // (or `bx bind apps/test-tile net=internet`) to give the shell network.
+  // (or `bx bind apps/bx-term-tile net=internet`) to give the shell network.
   "interfaces": {
     "net": { "kind": "net" }
   }
